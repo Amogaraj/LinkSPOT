@@ -104,14 +104,15 @@ class Command(BaseCommand):
     help = 'Adds the curated Indian fashion & footwear websites without duplicates or fake ratings.'
 
     def handle(self, *args, **options):
-        for name, slug, icon, description, display_order in CATEGORIES:
+        for name, slug, icon_name, description, display_order in CATEGORIES:
             Category.objects.get_or_create(
                 slug=slug,
                 defaults={
                     'name': name,
-                    'icon': icon,
+                    'icon_name': icon_name,
                     'description': description,
                     'display_order': display_order,
+                    'is_active': True,
                 },
             )
 
