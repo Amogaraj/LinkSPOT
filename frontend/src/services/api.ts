@@ -5,7 +5,7 @@ import type {
   HomepageSectionsResponse,
 } from '@/types/website';
 
-const API_BASE = '/api';
+const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/$/, '');
 
 async function requestJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
