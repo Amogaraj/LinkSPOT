@@ -3,6 +3,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from core.management.commands.seed_demo import CATEGORIES
 from core.models import Category, Website
 from core.submission_views import validate_safe_http_url
 
@@ -103,6 +104,17 @@ class Command(BaseCommand):
     help = 'Adds the curated Indian fashion & footwear websites without duplicates or fake ratings.'
 
     def handle(self, *args, **options):
+        for name, slug, icon, description, display_order in CATEGORIES:
+            Category.objects.get_or_create(
+                slug=slug,
+                defaults={
+                    'name': name,
+                    'icon': icon,
+                    'description': description,
+                    'display_order': display_order,
+                },
+            )
+
         now = timezone.now()
         added = 0
         skipped = 0
