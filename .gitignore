@@ -1,0 +1,21 @@
+# Python / Django
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+db.sqlite3
+backend/.env
+backend/media/
+backend/staticfiles/
+
+# Node / Vite
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+*.log
+firebase-debug.log*
+.DS_Store
+Thumbs.db

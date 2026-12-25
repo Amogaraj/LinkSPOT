@@ -1,0 +1,67 @@
+/* LinkSpot Design System Tokens & Centralized Z-Index Scale */
+
+:root {
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Centralized Z-Index Hierarchy (prevents collisions/overlapping) */
+  --z-base: 0;
+  --z-card: 10;
+  --z-sticky: 30;
+  --z-navbar: 40;
+  --z-dropdown: 50;
+  --z-drawer: 60;
+  --z-modal: 70;
+  --z-toast: 80;
+
+  /* Layout Metrics */
+  --nav-height: 4.5rem;
+  --container-max: 80rem;
+
+  /* Light Theme Surface & Ink */
+  --bg-primary: #faf9f6;
+  --bg-secondary: #f2f1ec;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-glass: rgba(250, 249, 246, 0.84);
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+
+  /* Brand Accents */
+  --accent-primary: #7c3aed;
+  --accent-primary-hover: #6d28d9;
+  --accent-secondary: #2563eb;
+  --accent-glow: rgba(124, 58, 237, 0.16);
+
+  /* Semantic */
+  --status-success: #10b981;
+  --status-warning: #f59e0b;
+  --status-danger: #f43f5e;
+}
+
+html.dark {
+  --bg-primary: #0a0b0f;
+  --bg-secondary: #101219;
+  --bg-surface: #141720;
+  --bg-elevated: #1b1f2c;
+  --bg-glass: rgba(10, 11, 15, 0.82);
+
+  --text-primary: #f4f5f8;
+  --text-secondary: #a1a7bd;
+  --text-muted: #707791;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --accent-primary: #8b5cf6;
+  --accent-primary-hover: #7c3aed;
+  --accent-secondary: #38bdf8;
+  --accent-glow: rgba(139, 92, 246, 0.24);
+}
