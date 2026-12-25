@@ -1,0 +1,35 @@
+databases:
+  - name: linkspot-db
+    plan: free
+    databaseName: linkspot
+    user: linkspot
+
+services:
+  - type: web
+    name: linkspot-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate && python manage.py seed_curated_stores && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        value: .onrender.com
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://amogaraj.github.io
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://amogaraj.github.io
+      - key: FRONTEND_URL
+        value: https://amogaraj.github.io/LinkSPOT
+      - key: FIREBASE_PROJECT_ID
+        value: linkspot-8ba6c
+      - key: DATABASE_URL
+        fromDatabase:
+          name: linkspot-db
+          property: connectionString
