@@ -1,11 +1,13 @@
-import { ensureCsrfCookie } from './authApi';
+import { ensureCsrfCookie, getFirebaseAuthHeader } from './authApi';
 
 const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/$/, '');
 
 async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
+  const bearerHeader = await getFirebaseAuthHeader();
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    ...bearerHeader,
     ...((options.headers as Record<string, string>) || {}),
   };
 
@@ -255,8 +257,14 @@ export const updateAdminUser = (id: number, payload: { is_active: boolean }) =>
   });
 
 export async function updateAdminUserProfile(id: number, formData: FormData) {
-  const csrf = await ensureCsrfCookie();
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const [csrf, bearerHeader] = await Promise.all([
+    ensureCsrfCookie(),
+    getFirebaseAuthHeader(),
+  ]);
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...bearerHeader,
+  };
   if (csrf) headers['X-CSRFToken'] = csrf;
   const res = await fetch(`${API_BASE}/admin/users/${id}/`, {
     method: 'PATCH',

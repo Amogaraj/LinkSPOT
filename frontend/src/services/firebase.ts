@@ -72,6 +72,25 @@ export async function signInWithGooglePopup(): Promise<string> {
   }
 }
 
+let googleAuthInProgress = false;
+
+export function setGoogleAuthInProgress(inProgress: boolean): void {
+  googleAuthInProgress = inProgress;
+}
+
+export function isGoogleAuthInProgress(): boolean {
+  return googleAuthInProgress;
+}
+
+export async function getFirebaseIdToken(): Promise<string | null> {
+  if (!isFirebaseConfigured || !auth?.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken();
+  } catch {
+    return null;
+  }
+}
+
 export async function signOutFirebase(): Promise<void> {
   if (auth) {
     await firebaseSignOut(auth).catch(() => {});

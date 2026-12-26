@@ -6,7 +6,12 @@ import {
   signInWithFirebaseToken,
   signOut as apiSignOut,
 } from '@/services/authApi';
-import { auth, isFirebaseConfigured, signOutFirebase } from '@/services/firebase';
+import {
+  auth,
+  isFirebaseConfigured,
+  isGoogleAuthInProgress,
+  signOutFirebase,
+} from '@/services/firebase';
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -41,7 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) return;
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser && !user) {
+      if (fbUser && !user && !isGoogleAuthInProgress()) {
         try {
           const token = await fbUser.getIdToken();
           const res = await signInWithFirebaseToken(token, 'signin');

@@ -9,6 +9,7 @@ from django.core.mail import send_mail
 from django.db.models import Avg, Count, Q
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
+from django.middleware.csrf import get_token
 from PIL import Image
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, parser_classes, permission_classes
@@ -94,7 +95,7 @@ def _serialize_user(user, request=None):
 @permission_classes([AllowAny])
 @ensure_csrf_cookie
 def csrf_token_view(request):
-    return Response({'detail': 'CSRF cookie set.'})
+    return Response({'detail': 'CSRF cookie set.', 'csrfToken': get_token(request)})
 
 
 @api_view(['POST'])

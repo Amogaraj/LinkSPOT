@@ -1,6 +1,8 @@
 import type { AuthUser, UserActivityResponse } from '@/types/auth';
+import { getFirebaseIdToken } from '@/services/firebase';
 
 const API_BASE = (import.meta.env.VITE_API_BASE || '/api').replace(/\/$/, '');
+let cachedCsrfToken = '';
 
 export function getCookie(name: string): string | null {
   const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
@@ -8,12 +10,25 @@ export function getCookie(name: string): string | null {
 }
 
 export async function ensureCsrfCookie(): Promise<string> {
-  let token = getCookie('csrftoken');
+  let token = getCookie('csrftoken') || cachedCsrfToken;
   if (!token) {
-    await fetch(`${API_BASE}/auth/csrf/`, { credentials: 'include' });
-    token = getCookie('csrftoken') || '';
+    try {
+      const res = await fetch(`${API_BASE}/auth/csrf/`, { credentials: 'include' });
+      const data = await res.json().catch(() => ({}));
+      if (data && typeof data.csrfToken === 'string' && data.csrfToken) {
+        cachedCsrfToken = data.csrfToken;
+      }
+    } catch {
+      // Ignore network errors here; subsequent request will surface any connectivity issue
+    }
+    token = getCookie('csrftoken') || cachedCsrfToken || '';
   }
   return token;
+}
+
+export async function getFirebaseAuthHeader(): Promise<Record<string, string>> {
+  const token = await getFirebaseIdToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function authFetch<T>(
@@ -21,8 +36,10 @@ async function authFetch<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
+  const bearerHeader = await getFirebaseAuthHeader();
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    ...bearerHeader,
     ...((options.headers as Record<string, string>) || {}),
   };
 
@@ -99,6 +116,9 @@ export function signInWithFirebaseToken(
 ): Promise<{ user: AuthUser }> {
   return authFetch('/auth/firebase/', {
     method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
     body: JSON.stringify({ id_token: idToken, mode }),
   });
 }

@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { signInWithGooglePopup, signOutFirebase } from '@/services/firebase';
+import {
+  setGoogleAuthInProgress,
+  signInWithGooglePopup,
+  signOutFirebase,
+} from '@/services/firebase';
 import { signInWithFirebaseToken } from '@/services/authApi';
 import { useAuth } from '@/context/AuthContext';
 import { gsap, prefersReducedMotion } from '@/animations/gsapConfig';
@@ -35,6 +39,7 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
 
     try {
       setBusy(true);
+      setGoogleAuthInProgress(true);
       onError('', undefined);
       const idToken = await signInWithGooglePopup();
       const res = await signInWithFirebaseToken(idToken, mode);
@@ -45,6 +50,7 @@ export const GoogleAuthButton: React.FC<GoogleAuthButtonProps> = ({
       const typed = err as Error & { data?: { code?: string } };
       onError(typed.message || 'Unable to authenticate with Google.', typed.data?.code);
     } finally {
+      setGoogleAuthInProgress(false);
       setBusy(false);
     }
   };
