@@ -399,7 +399,7 @@ class AdminDashboardAuthorizationTests(TestCase):
         UserProfile.objects.create(
             user=owner,
             full_name='Nithish Kumar S',
-            role=UserProfile.Role.OWNER,
+            role=UserProfile.Role.PRIMARY_OWNER,
             email_verified=True,
         )
         self.client.force_authenticate(user=owner)
@@ -553,8 +553,9 @@ class FirebaseAuthTests(TestCase):
                 '/api/auth/firebase/', {'id_token': 'owner-tok', 'mode': 'signup'}, format='json'
             )
             self.assertEqual(res.status_code, 201)
-            self.assertEqual(res.data['user']['role'], 'owner')
+            self.assertEqual(res.data['user']['role'], 'secondary_owner')
             self.assertTrue(res.data['user']['is_owner'])
+            self.assertTrue(res.data['user']['is_secondary_owner'])
 
             ov = self.client.get('/api/admin/overview/')
             self.assertEqual(ov.status_code, 200)
@@ -590,7 +591,7 @@ class SecurityMonitoringAndAlertTests(TestCase):
         UserProfile.objects.create(
             user=self.owner,
             full_name='Nithish Kumar S',
-            role=UserProfile.Role.OWNER,
+            role=UserProfile.Role.PRIMARY_OWNER,
             email_verified=True,
         )
         self.normal = User.objects.create_user(
@@ -663,7 +664,7 @@ class FashionAudienceAndOwnerUserEditTests(TestCase):
         UserProfile.objects.create(
             user=self.owner,
             full_name='Nithish Kumar S',
-            role=UserProfile.Role.OWNER,
+            role=UserProfile.Role.PRIMARY_OWNER,
             email_verified=True,
         )
         self.user = User.objects.create_user(
@@ -756,3 +757,194 @@ class FashionAudienceAndOwnerUserEditTests(TestCase):
         self.assertEqual(act.status_code, 200)
         self.assertEqual(len(act.data['notifications']), 1)
         self.assertIn('LinkSPOT administration', act.data['notifications'][0]['message'])
+
+
+class MultiOwnerHierarchyTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.primary = User.objects.create_user(
+            username='primary_owner',
+            email='amogaraj8@gmail.com',
+            password='StrongPassword123!',
+            is_staff=True,
+        )
+        UserProfile.objects.create(
+            user=self.primary,
+            full_name='Amogaraj S',
+            role=UserProfile.Role.PRIMARY_OWNER,
+            email_verified=True,
+            auth_provider='google',
+        )
+        self.secondary = User.objects.create_user(
+            username='secondary_owner',
+            email='s.nithishkumarnk15@gmail.com',
+            password='StrongPassword123!',
+            is_staff=True,
+        )
+        UserProfile.objects.create(
+            user=self.secondary,
+            full_name='Nithish Kumar S',
+            role=UserProfile.Role.SECONDARY_OWNER,
+            email_verified=True,
+            auth_provider='google',
+        )
+        self.normal = User.objects.create_user(
+            username='normal_member',
+            email='member@example.com',
+            password='StrongPassword123!',
+        )
+        UserProfile.objects.create(
+            user=self.normal,
+            full_name='Normal Member',
+            role=UserProfile.Role.USER,
+            email_verified=True,
+            auth_provider='google',
+        )
+
+    def test_primary_and_secondary_hierarchy_and_restrictions(self):
+        # 1. Primary owner has full access including owner management
+        self.client.force_authenticate(user=self.primary)
+        self.assertEqual(self.client.get('/api/admin/owners/').status_code, 200)
+        self.assertEqual(self.client.get('/api/admin/overview/').status_code, 200)
+
+        # 2. Secondary owner can access normal admin endpoints
+        self.client.force_authenticate(user=self.secondary)
+        self.assertEqual(self.client.get('/api/admin/overview/').status_code, 200)
+        self.assertEqual(self.client.get('/api/admin/websites/').status_code, 200)
+        self.assertEqual(self.client.get('/api/admin/users/').status_code, 200)
+
+        # 3-5. Secondary owner CANNOT view/add/remove owners or modify Primary Owner
+        self.assertEqual(self.client.get('/api/admin/owners/').status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                '/api/admin/owners/add/',
+                {'email': 'member@example.com', 'target_level': 'SECONDARY_OWNER'},
+                format='json',
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                f'/api/admin/owners/{self.primary.id}/remove/',
+                {'confirm_reauth': True},
+                format='json',
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f'/api/admin/users/{self.primary.id}/',
+                {'full_name': 'Hacked'},
+                format='json',
+            ).status_code,
+            403,
+        )
+
+        # 6-7. Normal user cannot access owner APIs or escalate role
+        self.client.force_authenticate(user=self.normal)
+        self.assertEqual(self.client.get('/api/admin/overview/').status_code, 403)
+        self.assertEqual(self.client.get('/api/admin/owners/').status_code, 403)
+        self.assertEqual(
+            self.client.patch(
+                '/api/auth/me/',
+                {'role': 'primary_owner'},
+                format='json',
+            ).status_code,
+            403,
+        )
+
+    def test_add_permissions_remove_and_audit_logs(self):
+        self.client.force_authenticate(user=self.primary)
+
+        # 8. Primary owner promotes normal user to Secondary Owner
+        add_res = self.client.post(
+            '/api/admin/owners/add/',
+            {'email': 'member@example.com', 'target_level': 'SECONDARY_OWNER'},
+            format='json',
+        )
+        self.assertEqual(add_res.status_code, 201)
+        self.normal.refresh_from_db()
+        self.assertEqual(self.normal.profile.role, UserProfile.Role.SECONDARY_OWNER)
+
+        # 9. Primary owner revokes manage_categories permission from new Secondary Owner
+        perm_res = self.client.patch(
+            f'/api/admin/owners/{self.normal.id}/',
+            {
+                'action': 'update_permissions',
+                'permissions': {'manage_categories': False},
+            },
+            format='json',
+        )
+        self.assertEqual(perm_res.status_code, 200)
+
+        self.client.force_authenticate(user=self.normal)
+        self.assertEqual(self.client.get('/api/admin/categories/').status_code, 403)
+        self.assertEqual(self.client.get('/api/admin/websites/').status_code, 200)
+
+        # 10. Primary owner removes Secondary Owner (requires reauth); normal account remains intact
+        self.client.force_authenticate(user=self.primary)
+        denied_no_reauth = self.client.post(
+            f'/api/admin/owners/{self.normal.id}/remove/',
+            {},
+            format='json',
+        )
+        self.assertEqual(denied_no_reauth.status_code, 403)
+
+        rem_res = self.client.post(
+            f'/api/admin/owners/{self.normal.id}/remove/',
+            {'confirm_reauth': True},
+            format='json',
+        )
+        self.assertEqual(rem_res.status_code, 200)
+        self.normal.refresh_from_db()
+        self.assertTrue(self.normal.is_active)
+        self.assertEqual(self.normal.profile.role, UserProfile.Role.USER)
+
+        # 11. Audit logs recorded all owner actions
+        logs = self.client.get('/api/admin/owners/audit-logs/')
+        self.assertEqual(logs.status_code, 200)
+        actions = [l['action'] for l in logs.data['results']]
+        self.assertIn('owner_added', actions)
+        self.assertIn('permissions_updated', actions)
+        self.assertIn('owner_removed', actions)
+
+    def test_owner_invitation_requires_verified_matching_google_account(self):
+        self.client.force_authenticate(user=self.primary)
+        inv = self.client.post(
+            '/api/admin/owners/add/',
+            {'email': 'invited@example.com', 'target_level': 'SECONDARY_OWNER'},
+            format='json',
+        )
+        self.assertEqual(inv.status_code, 201)
+        token = inv.data['invite_url'].split('token=')[1]
+
+        # Normal user with wrong email cannot accept
+        self.client.force_authenticate(user=self.normal)
+        wrong = self.client.post(
+            '/api/admin/owners/accept-invitation/',
+            {'token': token},
+            format='json',
+        )
+        self.assertEqual(wrong.status_code, 403)
+
+        # Matching verified Google user accepts and becomes Secondary Owner
+        invited_user = User.objects.create_user(
+            username='invited_google',
+            email='invited@example.com',
+            password=None,
+        )
+        UserProfile.objects.create(
+            user=invited_user,
+            full_name='Invited Google',
+            email_verified=True,
+            auth_provider='google',
+        )
+        self.client.force_authenticate(user=invited_user)
+        ok = self.client.post(
+            '/api/admin/owners/accept-invitation/',
+            {'token': token},
+            format='json',
+        )
+        self.assertEqual(ok.status_code, 200)
+        invited_user.refresh_from_db()
+        self.assertEqual(invited_user.profile.role, UserProfile.Role.SECONDARY_OWNER)

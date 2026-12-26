@@ -24,6 +24,9 @@ const ResetPasswordPage = lazy(() =>
 const VerifyEmailPage = lazy(() =>
   import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage }))
 );
+const OwnerInvitePage = lazy(() =>
+  import('./pages/OwnerInvitePage').then((m) => ({ default: m.OwnerInvitePage }))
+);
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
@@ -91,6 +94,7 @@ export function App() {
                 <Route path="/verify-email" element={<VerifyEmailPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/owner" element={<AdminDashboardPage />} />
+                <Route path="/owner-invite" element={<OwnerInvitePage />} />
               <Route path="/admin" element={<AdminDashboardPage />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/contact" element={<ContactPage />} />

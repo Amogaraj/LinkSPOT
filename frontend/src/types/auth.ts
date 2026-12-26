@@ -7,7 +7,11 @@ export interface AuthUser {
   is_active: boolean;
   is_staff: boolean;
   is_owner: boolean;
-  role: 'user' | 'owner';
+  is_primary_owner?: boolean;
+  is_secondary_owner?: boolean;
+  owner_level?: 'PRIMARY_OWNER' | 'SECONDARY_OWNER' | null;
+  owner_permissions?: Record<string, boolean>;
+  role: 'user' | 'primary_owner' | 'secondary_owner';
   date_joined: string;
   profile: {
     full_name: string;

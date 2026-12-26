@@ -22,7 +22,13 @@ from .models import (
     Website,
     WebsiteReport,
 )
-from .permissions import IsExclusiveOwner
+from .permissions import (
+    IsExclusiveOwner,
+    IsPrimaryOwner,
+    is_primary_owner,
+    require_owner_permission,
+)
+from .security_monitor import record_security_event
 from .submission_views import validate_safe_http_url
 
 User = get_user_model()
@@ -36,6 +42,11 @@ def _log_admin_action(admin_user, action_type, target_type, target_id, summary):
         target_id=target_id,
         summary=summary[:300],
     )
+    if admin_user and getattr(admin_user, 'is_authenticated', False):
+        prof = getattr(admin_user, 'profile', None)
+        if prof:
+            prof.last_admin_activity_at = timezone.now()
+            prof.save(update_fields=['last_admin_activity_at'])
 
 
 @api_view(['GET'])
@@ -251,7 +262,9 @@ def admin_users_list_view(request):
         )
 
     role_filter = (request.query_params.get('role') or '').strip()
-    if role_filter in ('user', 'owner'):
+    if role_filter == 'owner':
+        qs = qs.filter(profile__role__in=['owner', 'primary_owner', 'secondary_owner'])
+    elif role_filter in ('user', 'primary_owner', 'secondary_owner'):
         qs = qs.filter(profile__role=role_filter)
 
     status_filter = (request.query_params.get('status') or '').strip()
@@ -301,7 +314,7 @@ def admin_users_list_view(request):
 
 
 @api_view(['GET', 'PATCH'])
-@permission_classes([IsExclusiveOwner])
+@permission_classes([require_owner_permission('manage_users')])
 @parser_classes([JSONParser, MultiPartParser, FormParser])
 def admin_user_update_view(request, user_id):
     target = get_object_or_404(User, pk=user_id)
@@ -397,7 +410,36 @@ def admin_user_update_view(request, user_id):
             }
         )
 
-    # PATCH: Exclusive owner constraint: never allow promoting another user or modifying password/role
+    # PATCH: Enforce owner hierarchy protection
+    if not is_primary_owner(request.user) and profile.role in (
+        UserProfile.Role.PRIMARY_OWNER,
+        UserProfile.Role.SECONDARY_OWNER,
+        UserProfile.Role.OWNER,
+    ):
+        record_security_event(
+            request=request,
+            severity=SecurityEvent.Severity.HIGH,
+            event_type='unauthorized_primary_owner_access',
+            endpoint=request.path,
+            user_identifier=request.user.username,
+            description=(
+                f'Secondary Owner @{request.user.username} attempted to modify '
+                f'owner account @{target.username}.'
+            ),
+            action_taken='Blocked request with HTTP 403 Forbidden.',
+        )
+        return Response(
+            {'detail': 'Secondary Owners cannot modify owner accounts.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if target.id == request.user.id and request.data.get('is_active') is False:
+        return Response(
+            {'detail': 'You cannot suspend your own owner account.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Exclusive owner constraint: never allow promoting another user or modifying password/role
     if 'role' in request.data or 'is_staff' in request.data or 'password' in request.data:
         return Response(
             {'detail': 'Role and password fields cannot be modified here.'},
@@ -522,7 +564,7 @@ def admin_user_audit_logs_view(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsExclusiveOwner])
+@permission_classes([require_owner_permission('manage_reviews')])
 def admin_reviews_list_view(request):
     reviews = (
         Review.objects.filter(is_deleted=False)
@@ -549,7 +591,7 @@ def admin_reviews_list_view(request):
 
 
 @api_view(['DELETE'])
-@permission_classes([IsExclusiveOwner])
+@permission_classes([require_owner_permission('manage_reviews')])
 def admin_review_delete_view(request, review_id):
     review = get_object_or_404(Review, pk=review_id, is_deleted=False)
     review.is_deleted = True
@@ -565,7 +607,7 @@ def admin_review_delete_view(request, review_id):
 
 
 @api_view(['GET'])
-@permission_classes([IsExclusiveOwner])
+@permission_classes([require_owner_permission('manage_reports')])
 def admin_reports_list_view(request):
     reports = (
         WebsiteReport.objects.select_related('website', 'reporter', 'review')
@@ -592,7 +634,7 @@ def admin_reports_list_view(request):
 
 
 @api_view(['PATCH'])
-@permission_classes([IsExclusiveOwner])
+@permission_classes([require_owner_permission('manage_reports')])
 def admin_report_update_view(request, report_id):
     rep = get_object_or_404(WebsiteReport, pk=report_id)
     new_status = request.data.get('status')
@@ -611,7 +653,7 @@ def admin_report_update_view(request, report_id):
 
 
 @api_view(['GET', 'POST'])
-@permission_classes([IsExclusiveOwner])
+@permission_classes([require_owner_permission('manage_categories')])
 def admin_categories_view(request):
     if request.method == 'GET':
         cats = Category.objects.annotate(
@@ -657,7 +699,7 @@ def admin_categories_view(request):
 
 
 @api_view(['GET'])
-@permission_classes([IsExclusiveOwner])
+@permission_classes([require_owner_permission('view_security')])
 def admin_security_events_view(request):
     qs = SecurityEvent.objects.all()
     severity = (request.query_params.get('severity') or '').strip()
@@ -706,7 +748,7 @@ def admin_security_events_view(request):
 
 
 @api_view(['PATCH'])
-@permission_classes([IsExclusiveOwner])
+@permission_classes([IsPrimaryOwner])
 def admin_security_event_update_view(request, event_pk):
     ev = get_object_or_404(SecurityEvent, pk=event_pk)
     new_status = request.data.get('status')

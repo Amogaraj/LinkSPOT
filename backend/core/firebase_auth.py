@@ -3,6 +3,7 @@ import secrets
 
 from django.conf import settings
 from django.contrib.auth import get_user_model, login
+from django.utils import timezone
 from django.utils.text import slugify
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
@@ -12,6 +13,7 @@ from rest_framework.response import Response
 from .auth_views import _serialize_user
 from .authentication import verify_firebase_id_token
 from .models import SecurityEvent, UserProfile
+from .permissions import DEFAULT_SECONDARY_OWNER_PERMISSIONS
 from .security_monitor import record_security_event
 
 User = get_user_model()
@@ -26,10 +28,29 @@ def _generate_unique_username(email: str, display_name: str) -> str:
     return candidate
 
 
-def _determine_role(email: str, email_verified: bool) -> str:
-    owner_email = getattr(settings, 'OWNER_EMAIL', '').strip().lower()
-    if owner_email and email == owner_email and email_verified:
-        return UserProfile.Role.OWNER
+def _determine_role(
+    email: str, email_verified: bool, existing_profile: UserProfile | None = None
+) -> str:
+    primary_email = getattr(settings, 'PRIMARY_OWNER_EMAIL', '').strip().lower()
+    secondary_email = getattr(settings, 'DEFAULT_SECONDARY_OWNER_EMAIL', '').strip().lower()
+
+    if primary_email and email == primary_email and email_verified:
+        return UserProfile.Role.PRIMARY_OWNER
+
+    if existing_profile is not None:
+        if not email_verified:
+            return UserProfile.Role.USER
+        if existing_profile.role in (
+            UserProfile.Role.PRIMARY_OWNER,
+            UserProfile.Role.SECONDARY_OWNER,
+        ):
+            return existing_profile.role
+        if existing_profile.role == UserProfile.Role.OWNER and secondary_email and email == secondary_email:
+            return UserProfile.Role.SECONDARY_OWNER
+        return UserProfile.Role.USER
+
+    if secondary_email and email == secondary_email and email_verified:
+        return UserProfile.Role.SECONDARY_OWNER
     return UserProfile.Role.USER
 
 
@@ -54,7 +75,7 @@ def _sync_existing_user(user, profile, claims: dict) -> User:
     display_name = (claims.get('name') or '').strip()
     picture = (claims.get('picture') or '').strip()[:500]
     email_verified = bool(claims.get('email_verified', False))
-    target_role = _determine_role(email, email_verified)
+    target_role = _determine_role(email, email_verified, existing_profile=profile)
 
     changed = False
     if not profile.firebase_uid:
@@ -72,13 +93,23 @@ def _sync_existing_user(user, profile, claims: dict) -> User:
     if profile.role != target_role:
         profile.role = target_role
         changed = True
+    if target_role in (UserProfile.Role.PRIMARY_OWNER, UserProfile.Role.SECONDARY_OWNER):
+        if not profile.owner_appointed_at:
+            profile.owner_appointed_at = timezone.now()
+            changed = True
+        if not profile.owner_permissions:
+            profile.owner_permissions = dict(DEFAULT_SECONDARY_OWNER_PERMISSIONS)
+            changed = True
     if profile.auth_provider == 'local':
         profile.auth_provider = 'google'
         changed = True
     if changed:
         profile.save()
 
-    should_be_staff = target_role == UserProfile.Role.OWNER
+    should_be_staff = target_role in (
+        UserProfile.Role.PRIMARY_OWNER,
+        UserProfile.Role.SECONDARY_OWNER,
+    )
     if user.is_staff != should_be_staff:
         user.is_staff = should_be_staff
         user.save(update_fields=['is_staff'])
@@ -92,19 +123,25 @@ def _create_new_google_user(claims: dict) -> User:
     picture = (claims.get('picture') or '').strip()[:500]
     email_verified = bool(claims.get('email_verified', False))
     target_role = _determine_role(email, email_verified)
+    is_owner_role = target_role in (
+        UserProfile.Role.PRIMARY_OWNER,
+        UserProfile.Role.SECONDARY_OWNER,
+    )
 
     username = _generate_unique_username(email, display_name)
     user = User.objects.create_user(
         username=username,
         email=email,
         password=None,
-        is_staff=(target_role == UserProfile.Role.OWNER),
+        is_staff=is_owner_role,
     )
     UserProfile.objects.create(
         user=user,
         full_name=display_name[:150] or username,
         avatar_url=picture,
         role=target_role,
+        owner_permissions=dict(DEFAULT_SECONDARY_OWNER_PERMISSIONS) if is_owner_role else {},
+        owner_appointed_at=timezone.now() if is_owner_role else None,
         firebase_uid=uid,
         auth_provider='google',
         email_verified=email_verified,

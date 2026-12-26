@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Crown,
   Edit3,
   Flag,
   Globe,
@@ -33,6 +34,7 @@ import {
   fetchAdminUserDetail,
   fetchAdminUsers,
   fetchAdminWebsites,
+  fetchOwnerManagement,
   fetchSecurityEvents,
   fetchUserAuditLogs,
   updateAdminReport,
@@ -47,9 +49,11 @@ import {
   type AdminUserDetailResponse,
   type AdminUserRow,
   type AdminWebsiteRow,
+  type OwnerManagementResponse,
   type SecurityMonitorResponse,
   type UserAuditLogRow,
 } from '@/services/adminApi';
+import { OwnerManagementSection } from '@/components/admin/OwnerManagementSection';
 
 type OwnerTab =
   | 'overview'
@@ -62,7 +66,8 @@ type OwnerTab =
   | 'reports'
   | 'security'
   | 'analytics'
-  | 'settings';
+  | 'settings'
+  | 'owner_management';
 
 export const AdminDashboardPage: React.FC = () => {
   const { user, loading: authLoading } = useAuth();
@@ -101,25 +106,30 @@ export const AdminDashboardPage: React.FC = () => {
   const [userEditSaving, setUserEditSaving] = useState(false);
   const [userEditMsg, setUserEditMsg] = useState<string | null>(null);
   const [userEditErr, setUserEditErr] = useState<string | null>(null);
+  const [ownerData, setOwnerData] = useState<OwnerManagementResponse | null>(null);
+  const [ownerSearch, setOwnerSearch] = useState('');
 
   const loadAll = useCallback(async () => {
     if (!user?.is_owner) return;
     setLoading(true);
     try {
-      const [ov, ws, us, rv, rp, ct, sec, uLogs] = await Promise.all([
+      const [ov, ws, us, rv, rp, ct, sec, uLogs, ow] = await Promise.all([
         fetchAdminOverview(),
-        fetchAdminWebsites(),
+        fetchAdminWebsites().catch(() => ({ results: [] })),
         fetchAdminUsers({
           q: userSearch,
           role: userRoleFilter,
           status: userStatusFilter,
           sort: userSort,
-        }),
-        fetchAdminReviews(),
-        fetchAdminReports(),
-        fetchAdminCategories(),
-        fetchSecurityEvents(securityQuery),
-        fetchUserAuditLogs(),
+        }).catch(() => ({ results: [] })),
+        fetchAdminReviews().catch(() => ({ results: [] })),
+        fetchAdminReports().catch(() => ({ results: [] })),
+        fetchAdminCategories().catch(() => ({ results: [] })),
+        fetchSecurityEvents(securityQuery).catch(() => null),
+        fetchUserAuditLogs().catch(() => ({ results: [] })),
+        user.is_primary_owner
+          ? fetchOwnerManagement(ownerSearch).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setOverview(ov);
       setWebsites(ws.results);
@@ -129,10 +139,11 @@ export const AdminDashboardPage: React.FC = () => {
       setCategories(ct.results);
       setSecurityData(sec);
       setUserAuditLogs(uLogs.results);
+      setOwnerData(ow);
     } finally {
       setLoading(false);
     }
-  }, [user?.is_owner, securityQuery, userSearch, userRoleFilter, userStatusFilter, userSort]);
+  }, [user?.is_owner, user?.is_primary_owner, securityQuery, userSearch, userRoleFilter, userStatusFilter, userSort, ownerSearch]);
 
   useEffect(() => {
     loadAll();
@@ -188,18 +199,28 @@ export const AdminDashboardPage: React.FC = () => {
       ? websites.filter((w) => w.status === 'rejected')
       : websites;
 
+  const perms = user.owner_permissions || {};
+  const can = (k: string) => Boolean(user.is_primary_owner || perms[k] !== false);
+
   const tabs: { key: OwnerTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { key: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { key: 'pending', label: `Pending Requests (${websites.filter((w) => w.status === 'pending').length})`, icon: Clock },
-    { key: 'approved', label: 'Approved Websites', icon: CheckCircle2 },
-    { key: 'rejected', label: 'Rejected Websites', icon: XCircle },
-    { key: 'all_websites', label: 'All Websites', icon: Globe },
-    { key: 'users', label: 'Users', icon: Users },
-    { key: 'reviews', label: 'Reviews & Ratings', icon: MessageSquare },
-    { key: 'reports', label: 'Reports', icon: Flag },
-    { key: 'security', label: `Security (${securityData?.counts.unresolved ?? 0})`, icon: ShieldAlert },
-    { key: 'analytics', label: 'Analytics', icon: BarChart3 },
-    { key: 'settings', label: 'Settings', icon: Settings },
+    ...(can('manage_websites')
+      ? [
+          { key: 'pending' as OwnerTab, label: `Pending Requests (${websites.filter((w) => w.status === 'pending').length})`, icon: Clock },
+          { key: 'approved' as OwnerTab, label: 'Approved Websites', icon: CheckCircle2 },
+          { key: 'rejected' as OwnerTab, label: 'Rejected Websites', icon: XCircle },
+          { key: 'all_websites' as OwnerTab, label: 'All Websites', icon: Globe },
+        ]
+      : []),
+    ...(can('manage_users') ? [{ key: 'users' as OwnerTab, label: 'Users', icon: Users }] : []),
+    ...(can('manage_reviews') ? [{ key: 'reviews' as OwnerTab, label: 'Reviews & Ratings', icon: MessageSquare }] : []),
+    ...(can('manage_reports') ? [{ key: 'reports' as OwnerTab, label: 'Reports', icon: Flag }] : []),
+    ...(can('view_security') ? [{ key: 'security' as OwnerTab, label: `Security (${securityData?.counts.unresolved ?? 0})`, icon: ShieldAlert }] : []),
+    ...(can('view_analytics') ? [{ key: 'analytics' as OwnerTab, label: 'Analytics', icon: BarChart3 }] : []),
+    ...(can('manage_settings') ? [{ key: 'settings' as OwnerTab, label: 'Settings', icon: Settings }] : []),
+    ...(user.is_primary_owner
+      ? [{ key: 'owner_management' as OwnerTab, label: 'Owner Management', icon: Crown }]
+      : []),
   ];
 
   const handleSaveWebsiteEdit = async (e: React.FormEvent) => {
@@ -352,7 +373,10 @@ export const AdminDashboardPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-violet-500/15 text-[var(--accent-primary)] mb-2">
-            Exclusive Owner Account · {user.email}
+            {user.is_primary_owner
+              ? 'Primary Owner (100% Access)'
+              : 'Secondary Owner (90% Access)'}{' '}
+            · {user.email}
           </span>
           <h1 className="text-3xl font-extrabold text-[var(--text-primary)]">
             Owner Dashboard
@@ -908,6 +932,16 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {!loading && tab === 'owner_management' && user.is_primary_owner && (
+        <OwnerManagementSection
+          data={ownerData}
+          searchQuery={ownerSearch}
+          onSearchChange={setOwnerSearch}
+          currentUserId={user.id}
+          onRefresh={loadAll}
+        />
       )}
 
       {/* Individual User Detail & Edit Modal */}

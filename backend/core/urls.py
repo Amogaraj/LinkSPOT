@@ -1,5 +1,5 @@
 from django.urls import path
-from . import admin_views, auth_views, detail_views, firebase_auth, redirect_views, submission_views, views
+from . import admin_views, auth_views, detail_views, firebase_auth, owner_views, redirect_views, submission_views, views
 
 urlpatterns = [
     path('health/', views.health_check, name='health-check'),
@@ -48,4 +48,13 @@ urlpatterns = [
     path('admin/categories/', admin_views.admin_categories_view, name='admin-categories'),
     path('admin/security/', admin_views.admin_security_events_view, name='admin-security-events'),
     path('admin/security/<int:event_pk>/', admin_views.admin_security_event_update_view, name='admin-security-event-update'),
+
+    # Multi-Owner Hierarchy Management (Primary Owner Only except invitation acceptance)
+    path('admin/owners/', owner_views.owner_management_list_view, name='admin-owners-list'),
+    path('admin/owners/add/', owner_views.owner_add_or_invite_view, name='admin-owners-add'),
+    path('admin/owners/accept-invitation/', owner_views.owner_accept_invitation_view, name='admin-owners-accept-invite'),
+    path('admin/owners/invitations/<int:invite_id>/revoke/', owner_views.owner_revoke_invitation_view, name='admin-owners-revoke-invite'),
+    path('admin/owners/audit-logs/', owner_views.owner_audit_logs_view, name='admin-owners-audit-logs'),
+    path('admin/owners/<int:user_id>/', owner_views.owner_update_view, name='admin-owners-update'),
+    path('admin/owners/<int:user_id>/remove/', owner_views.owner_remove_view, name='admin-owners-remove'),
 ]

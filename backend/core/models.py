@@ -140,6 +140,8 @@ class Review(models.Model):
 class UserProfile(models.Model):
     class Role(models.TextChoices):
         USER = 'user', 'User'
+        PRIMARY_OWNER = 'primary_owner', 'Primary Owner'
+        SECONDARY_OWNER = 'secondary_owner', 'Secondary Owner'
         OWNER = 'owner', 'Owner'
 
     user = models.OneToOneField(
@@ -152,6 +154,9 @@ class UserProfile(models.Model):
     role = models.CharField(
         max_length=20, choices=Role.choices, default=Role.USER, db_index=True
     )
+    owner_permissions = models.JSONField(default=dict, blank=True)
+    owner_appointed_at = models.DateTimeField(null=True, blank=True)
+    last_admin_activity_at = models.DateTimeField(null=True, blank=True)
     firebase_uid = models.CharField(
         max_length=128, unique=True, null=True, blank=True, db_index=True
     )
@@ -364,6 +369,74 @@ class UserNotification(models.Model):
     title = models.CharField(max_length=150)
     message = models.TextField(max_length=500)
     is_read = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+
+class OwnerInvitation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        ACCEPTED = 'accepted', 'Accepted'
+        REVOKED = 'revoked', 'Revoked'
+        EXPIRED = 'expired', 'Expired'
+
+    email = models.EmailField(db_index=True)
+    target_role = models.CharField(
+        max_length=20,
+        choices=[
+            (UserProfile.Role.PRIMARY_OWNER, 'Primary Owner'),
+            (UserProfile.Role.SECONDARY_OWNER, 'Secondary Owner'),
+        ],
+        default=UserProfile.Role.SECONDARY_OWNER,
+    )
+    permissions = models.JSONField(default=dict, blank=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='sent_owner_invitations',
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True
+    )
+    expires_at = models.DateTimeField()
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='accepted_owner_invitations',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+
+class OwnerAuditLog(models.Model):
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='owner_audit_actions',
+    )
+    action = models.CharField(max_length=60, db_index=True)
+    affected_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='owner_audit_targets',
+    )
+    affected_email = models.EmailField(blank=True)
+    previous_level = models.CharField(max_length=30, blank=True)
+    new_level = models.CharField(max_length=30, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    success = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

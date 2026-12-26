@@ -205,8 +205,10 @@ REST_FRAMEWORK = {
 
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173')
 FIREBASE_PROJECT_ID = os.environ.get('FIREBASE_PROJECT_ID', 'linkspot-8ba6c')
-OWNER_EMAIL = 's.nithishkumarnk15@gmail.com'
-SECURITY_ALERT_EMAIL = os.environ.get('SECURITY_ALERT_EMAIL', OWNER_EMAIL)
+PRIMARY_OWNER_EMAIL = 'amogaraj8@gmail.com'
+DEFAULT_SECONDARY_OWNER_EMAIL = 's.nithishkumarnk15@gmail.com'
+OWNER_EMAIL = PRIMARY_OWNER_EMAIL
+SECURITY_ALERT_EMAIL = os.environ.get('SECURITY_ALERT_EMAIL', PRIMARY_OWNER_EMAIL)
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'

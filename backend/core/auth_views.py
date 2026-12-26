@@ -18,7 +18,12 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from .models import Bookmark, Review, SecurityEvent, UserNotification, UserProfile, UserRecentlyViewed, Website
-from .permissions import is_exclusive_owner
+from .permissions import (
+    get_effective_owner_permissions,
+    is_exclusive_owner,
+    is_primary_owner,
+    is_secondary_owner,
+)
 from .security_monitor import record_security_event
 from .serializers import WebsiteCardSerializer
 
@@ -44,6 +49,18 @@ def _serialize_user(user, request=None):
         )
 
     owner_flag = is_exclusive_owner(user)
+    primary_flag = is_primary_owner(user)
+    secondary_flag = is_secondary_owner(user)
+    owner_level = (
+        'PRIMARY_OWNER'
+        if primary_flag
+        else ('SECONDARY_OWNER' if secondary_flag else None)
+    )
+    role_value = (
+        'primary_owner'
+        if primary_flag
+        else ('secondary_owner' if secondary_flag else 'user')
+    )
     submissions_qs = Website.objects.filter(submitted_by=user)
 
     completion_fields = [
@@ -62,7 +79,11 @@ def _serialize_user(user, request=None):
         'is_active': user.is_active,
         'is_staff': owner_flag,
         'is_owner': owner_flag,
-        'role': 'owner' if owner_flag else 'user',
+        'is_primary_owner': primary_flag,
+        'is_secondary_owner': secondary_flag,
+        'owner_level': owner_level,
+        'owner_permissions': get_effective_owner_permissions(user),
+        'role': role_value,
         'date_joined': user.date_joined,
         'profile': {
             'full_name': profile.full_name,

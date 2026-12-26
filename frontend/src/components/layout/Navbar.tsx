@@ -64,7 +64,10 @@ export const Navbar: React.FC = () => {
         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/5'
     }`;
 
-  const isOwner = Boolean(user?.is_owner && user?.role === 'owner');
+  const isOwner = Boolean(
+    user?.is_owner &&
+      (user?.role === 'primary_owner' || user?.role === 'secondary_owner')
+  );
   const initials = (user?.profile.full_name || user?.username || 'U')
     .slice(0, 2)
     .toUpperCase();

@@ -346,3 +346,107 @@ export const updateSecurityEvent = (
     method: 'PATCH',
     body: JSON.stringify(payload),
   });
+
+export interface OwnerMember {
+  id: number;
+  username: string;
+  email: string;
+  full_name: string;
+  avatar_url: string | null;
+  role: 'primary_owner' | 'secondary_owner';
+  owner_level: 'PRIMARY_OWNER' | 'SECONDARY_OWNER';
+  permission_level: number;
+  owner_permissions: Record<string, boolean>;
+  is_active: boolean;
+  email_verified: boolean;
+  auth_provider: string;
+  owner_appointed_at: string | null;
+  last_login: string | null;
+  last_admin_activity_at: string | null;
+  recent_actions: Array<{
+    id: number;
+    action_type: string;
+    summary: string;
+    created_at: string;
+  }>;
+}
+
+export interface OwnerInvitationItem {
+  id: number;
+  email: string;
+  target_role: string;
+  target_level: 'PRIMARY_OWNER' | 'SECONDARY_OWNER';
+  permissions: Record<string, boolean>;
+  status: string;
+  invited_by: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export interface OwnerAuditLogItem {
+  id: number;
+  actor_email: string;
+  action: string;
+  affected_email: string;
+  previous_level: string;
+  new_level: string;
+  details: Record<string, unknown>;
+  success: boolean;
+  created_at: string;
+}
+
+export interface OwnerManagementResponse {
+  owners: OwnerMember[];
+  invitations: OwnerInvitationItem[];
+  audit_logs: OwnerAuditLogItem[];
+  permission_keys: string[];
+}
+
+export const fetchOwnerManagement = (q = '') =>
+  adminFetch<OwnerManagementResponse>(
+    `/admin/owners/${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`
+  );
+
+export const addOrInviteOwner = (payload: {
+  email: string;
+  target_level: 'PRIMARY_OWNER' | 'SECONDARY_OWNER';
+  permissions?: Record<string, boolean>;
+}) =>
+  adminFetch<{
+    mode: 'promoted' | 'invited';
+    owner?: OwnerMember;
+    invite_url?: string;
+    detail: string;
+  }>('/admin/owners/add/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const updateOwnerMember = (
+  userId: number,
+  payload: {
+    action: 'promote' | 'demote' | 'update_permissions' | 'toggle_status';
+    permissions?: Record<string, boolean>;
+  }
+) =>
+  adminFetch<{ owner: OwnerMember }>(`/admin/owners/${userId}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+
+export const removeOwnerMember = (userId: number, confirmReauth: boolean) =>
+  adminFetch<{ detail: string }>(`/admin/owners/${userId}/remove/`, {
+    method: 'POST',
+    body: JSON.stringify({ confirm_reauth: confirmReauth }),
+  });
+
+export const revokeOwnerInvitation = (inviteId: number) =>
+  adminFetch<{ detail: string }>(`/admin/owners/invitations/${inviteId}/revoke/`, {
+    method: 'POST',
+  });
+
+export const acceptOwnerInvitation = (token: string) =>
+  adminFetch<{ detail: string; owner_level: string }>('/admin/owners/accept-invitation/', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
